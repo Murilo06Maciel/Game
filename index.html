@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Aroer RPG</title>
+
+<style>
+body {
+  margin: 0;
+  background: black;
+  overflow: hidden;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+
+canvas {
+  background:#111;
+  image-rendering: pixelated;
+  border:2px solid #333;
+}
+</style>
+</head>
+
+<body>
+<canvas id="game" width="960" height="540"></canvas>
+
+<script>
+// =============================
+// SETUP BÁSICO
+// =============================
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let keys = {};
+let state = "play"; // play, dialog
+
+// =============================
+// MAPA MAIOR (WORLD)
+// =============================
+const tileSize = 48;
+
+const mapWidth = 30;
+const mapHeight = 20;
+
+// 0 = chão / 1 = parede
+const map = [];
+
+for(let y=0;y<mapHeight;y++){
+map[y] = [];
+for(let x=0;x<mapWidth;x++){
+
+if(x===0||y===0||x===mapWidth-1||y===mapHeight-1){
+map[y][x] = 1;
+}else{
+map[y][x] = Math.random()<0.08 ? 1 : 0;
+}
+
+}
+}
+
+// =============================
+// PLAYER
+// =============================
+const player = {
+x: 5*tileSize,
+y: 5*tileSize,
+w: 32,
+h: 32,
+speed: 3
+};
+
+// =============================
+// CAMERA (FIRE RED STYLE)
+// =============================
+const camera = {
+x: 0,
+y: 0
+};
+
+// =============================
+// NPCs
+// =============================
+const npcs = [
+{
+name:"Camponês",
+x: 10*tileSize,
+y: 6*tileSize,
+text:["O reino de Aroer caiu em silêncio..."]
+},
+{
+name:"Maga",
+x: 14*tileSize,
+y: 10*tileSize,
+text:["Criaturas sombrias estão surgindo..."]
+},
+{
+name:"Guardião",
+x: 20*tileSize,
+y: 12*tileSize,
+text:["Algo antigo foi despertado..."],
+event:true
+}
+];
+
+// =============================
+// DIALOGO
+// =============================
+let dialogActive = false;
+let dialogIndex = 0;
+let dialogLines = [];
+let currentNPC = null;
+
+// =============================
+// INPUT
+// =============================
+window.addEventListener("keydown", e=>{
+keys[e.key] = true;
+
+// interação
+if(e.key === "e"){
+interact();
+}
+
+// avançar diálogo
+if(dialogActive && e.key === " "){
+dialogIndex++;
+if(dialogIndex >= dialogLines.length){
+dialogActive = false;
+}
+}
+
+});
+
+window.addEventListener("keyup", e=>{
+keys[e.key]=false;
+});
+
+// =============================
+// COLISÃO
+// =============================
+function isSolid(x,y){
+let tx = Math.floor(x/tileSize);
+let ty = Math.floor(y/tileSize);
+return map[ty] && map[ty][tx] === 1;
+}
+
+// =============================
+// MOVIMENTO
+// =============================
+function updatePlayer(){
+
+let nx = player.x;
+let ny = player.y;
+
+if(keys["w"]||keys["ArrowUp"]) ny -= player.speed;
+if(keys["s"]||keys["ArrowDown"]) ny += player.speed;
+if(keys["a"]||keys["ArrowLeft"]) nx -= player.speed;
+if(keys["d"]||keys["ArrowRight"]) nx += player.speed;
+
+// colisão
+if(!isSolid(nx,player.y)) player.x = nx;
+if(!isSolid(player.x,ny)) player.y = ny;
+}
+
+// =============================
+// CAMERA SEGUE PLAYER (SMOOTH)
+// =============================
+function updateCamera(){
+
+const targetX = player.x - canvas.width/2;
+const targetY = player.y - canvas.height/2;
+
+camera.x += (targetX - camera.x) * 0.08;
+camera.y += (targetY - camera.y) * 0.08;
+}
+
+// =============================
+// INTERAÇÃO NPC
+// =============================
+function interact(){
+
+for(let npc of npcs){
+
+let dx = player.x - npc.x;
+let dy = player.y - npc.y;
+let dist = Math.sqrt(dx*dx + dy*dy);
+
+if(dist < 60){
+dialogActive = true;
+dialogLines = npc.text;
+dialogIndex = 0;
+currentNPC = npc;
+
+// evento de história
+if(npc.event){
+npc.text.push("O mundo está mudando...");
+}
+}
+}
+}
+
+// =============================
+// DESENHAR MAPA
+// =============================
+function drawMap(){
+
+for(let y=0;y<mapHeight;y++){
+for(let x=0;x<mapWidth;x++){
+
+let px = x*tileSize - camera.x;
+let py = y*tileSize - camera.y;
+
+if(map[y][x]===1){
+ctx.fillStyle="#2b2b2b";
+}else{
+ctx.fillStyle="#1f5d2f";
+}
+
+ctx.fillRect(px,py,tileSize,tileSize);
+}
+}
+}
+
+// =============================
+// NPCS
+// =============================
+function drawNPCs(){
+
+ctx.fillStyle="cyan";
+
+for(let npc of npcs){
+ctx.fillRect(
+npc.x - camera.x,
+npc.y - camera.y,
+32,32
+);
+}
+}
+
+// =============================
+// PLAYER
+// =============================
+function drawPlayer(){
+
+ctx.fillStyle="yellow";
+
+ctx.fillRect(
+player.x - camera.x,
+player.y - camera.y,
+player.w,
+player.h
+);
+}
+
+// =============================
+// DIALOGO UI
+// =============================
+function drawDialog(){
+
+if(!dialogActive) return;
+
+ctx.fillStyle="rgba(0,0,0,0.8)";
+ctx.fillRect(80,380,800,120);
+
+ctx.fillStyle="white";
+ctx.font="18px Arial";
+
+ctx.fillText(dialogLines[dialogIndex],100,440);
+ctx.fillText("Pressione ESPAÇO",650,480);
+}
+
+// =============================
+// LOOP
+// =============================
+function loop(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+updatePlayer();
+updateCamera();
+
+drawMap();
+drawNPCs();
+drawPlayer();
+drawDialog();
+
+requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
